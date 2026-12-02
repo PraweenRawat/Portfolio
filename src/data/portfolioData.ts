@@ -33,7 +33,7 @@ export const portfolioData: PortfolioData = {
     linkedinUrl: 'https://www.linkedin.com/in/praween-rawat',
     kaggleOrScholarUrl: null,
     resumePdfPath: null,
-    portraitImage: null,
+    portraitImage: './assets/images/portrait.jpg',
   },
 
   rotatingFocusDisciplines: [
