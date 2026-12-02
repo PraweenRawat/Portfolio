@@ -19,11 +19,3 @@ export function useMediaQuery(query: string, defaultValue = false): boolean {
 export function useReducedMotion(): boolean {
   return useMediaQuery('(prefers-reduced-motion: reduce)', false);
 }
-
-export function useIsDesktop(): boolean {
-  return useMediaQuery('(min-width: 768px)', true);
-}
-
-export function useHasFinePointer(): boolean {
-  return useMediaQuery('(hover: hover) and (pointer: fine)', false);
-}

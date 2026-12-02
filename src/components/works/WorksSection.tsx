@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { LayoutGrid, Rows3 } from 'lucide-react';
 import { portfolioData } from '../../data/portfolioData';
-import { useIsDesktop } from '../../hooks/usePortfolioMedia';
 import type { DomainFamily, ProjectStudy } from '../../types/portfolio';
 import { LiquidSegmentedControl } from '../common/LiquidSegmentedControl';
 import { BentoGrid } from './BentoGrid';
@@ -14,95 +13,79 @@ interface WorksSectionProps {
 
 const DOMAIN_OPTIONS: { value: DomainFamily; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'ml-nlp', label: 'ML & NLP' },
   { value: 'forecasting-tabular', label: 'Forecasting / Tabular' },
   { value: 'data-eng-bi', label: 'Data Eng & BI' },
+  { value: 'ml-nlp', label: 'ML & NLP' },
 ];
 
 export function WorksSection({ isActive, onSelectStudy }: WorksSectionProps) {
-  const isDesktop = useIsDesktop();
   const [domainFilter, setDomainFilter] = useState<DomainFamily>('all');
-  const [manualViewMode, setManualViewMode] = useState<'strip' | 'grid' | null>(null);
-
-  // Default to Grid View on mobile (< 768px) unless user explicitly toggles
-  const viewMode = manualViewMode ?? (isDesktop ? 'strip' : 'grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'carousel'>('grid');
 
   const filteredStudies = useMemo(() => {
     if (domainFilter === 'all') return portfolioData.projects;
     return portfolioData.projects.filter((p) => p.domainFamily === domainFilter);
   }, [domainFilter]);
 
-  const toggleView = (next: 'strip' | 'grid') => {
-    setManualViewMode(next);
-  };
-
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-6">
       {/* Section Header */}
-      <div className="flex flex-col gap-3 border-b border-white/10 pb-3 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-4 border-b border-white/10 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-[11px] tracking-[0.16em] text-[#5eead4] uppercase">
-            01 // Models, Pipelines &amp; Studies
-          </p>
-          <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-[#f4f5f7] sm:text-4xl">
-            Research &amp; Pipeline Showcase
+          <h2 className="font-heading text-2xl font-bold tracking-tight text-[#eef1f6] sm:text-3xl">
+            Projects
           </h2>
-          <div
-            className="accent-rule mt-2.5 h-px w-36 bg-gradient-to-r from-[#5eead4] via-[#ff5a36] to-transparent"
-            style={{ filter: 'url(#divider-turbulence)' }}
-            aria-hidden="true"
-          />
+          <p className="mt-1.5 text-sm text-[#a2acbc]">
+            Notebooks, dashboards, and full-stack applications built using Pandas, Scikit-learn, SQL, Power BI, FastAPI, and Django.
+          </p>
         </div>
 
-        {/* View Mode Switcher (Strip Carousel <-> Bento Grid) */}
-        <div className="inline-flex self-start rounded-full border border-white/12 bg-[#0e1016] p-1 md:self-auto">
+        <div className="inline-flex self-start rounded-lg border border-white/10 bg-[#161b22] p-1 sm:self-auto">
           <button
             type="button"
-            onClick={() => toggleView('strip')}
-            aria-pressed={viewMode === 'strip'}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[10px] tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5eead4] ${
-              viewMode === 'strip'
-                ? 'bg-[#5eead4] font-semibold text-[#07080b]'
-                : 'text-[#a1a8b8] hover:text-[#f4f5f7]'
-            }`}
-          >
-            <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Strip</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleView('grid')}
+            onClick={() => setViewMode('grid')}
             aria-pressed={viewMode === 'grid'}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[10px] tracking-[0.1em] uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5eead4] ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2dd4bf] ${
               viewMode === 'grid'
-                ? 'bg-[#5eead4] font-semibold text-[#07080b]'
-                : 'text-[#a1a8b8] hover:text-[#f4f5f7]'
+                ? 'bg-[#26303d] text-[#eef1f6]'
+                : 'text-[#a2acbc] hover:text-[#eef1f6]'
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Grid</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('carousel')}
+            aria-pressed={viewMode === 'carousel'}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2dd4bf] ${
+              viewMode === 'carousel'
+                ? 'bg-[#26303d] text-[#eef1f6]'
+                : 'text-[#a2acbc] hover:text-[#eef1f6]'
+            }`}
+          >
+            <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Carousel</span>
+          </button>
         </div>
       </div>
 
-      {/* Domain Filter Segmented Control */}
+      {/* Category Filter + Count */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <LiquidSegmentedControl
-          ariaLabel="Filter studies by domain"
+          ariaLabel="Filter projects by category"
           value={domainFilter}
           onChange={setDomainFilter}
           options={DOMAIN_OPTIONS}
-          size="sm"
-          tone="teal"
         />
-        <span className="font-mono text-[10px] tracking-[0.12em] text-[#a1a8b8] uppercase">
-          Showing {filteredStudies.length} stud{filteredStudies.length === 1 ? 'y' : 'ies'}
+        <span className="font-mono text-xs text-[#a2acbc]">
+          Showing {filteredStudies.length} project{filteredStudies.length === 1 ? '' : 's'}
         </span>
       </div>
 
       {/* Active View */}
-      {viewMode === 'strip' ? (
+      {viewMode === 'carousel' ? (
         <StripCarousel
           key={domainFilter}
           studies={filteredStudies}

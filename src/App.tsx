@@ -1,21 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { portfolioData } from './data/portfolioData';
-import { useIsDesktop } from './hooks/usePortfolioMedia';
+import { STATIONS } from './data/stations';
+import { useReducedMotion } from './hooks/usePortfolioMedia';
 import type { ProjectStudy } from './types/portfolio';
 import { AboutSection } from './components/about/AboutSection';
 import { ContactSection } from './components/contact/ContactSection';
 import { HeroSection } from './components/hero/HeroSection';
-import { DepthBackgroundCanvas } from './components/layout/DepthBackgroundCanvas';
-import { DepthRail } from './components/layout/DepthRail';
-import { DepthViewport } from './components/layout/DepthViewport';
-import { EdgeRailLeft } from './components/layout/EdgeRailLeft';
-import { EntryCurtain } from './components/layout/EntryCurtain';
-import { FloatingDock } from './components/layout/FloatingDock';
-import { SpringCursor } from './components/layout/SpringCursor';
-import { SvgFilters } from './components/layout/SvgFilters';
-import { TerminalOverlay } from './components/layout/TerminalOverlay';
 import { TopChrome } from './components/layout/TopChrome';
-import { STATIONS } from './data/stations';
 import { CaseStudyDrawer } from './components/works/CaseStudyDrawer';
 import { WorksSection } from './components/works/WorksSection';
 
@@ -42,58 +33,28 @@ export function App() {
   const initial = getInitialLocationState();
   const [activeIndex, setActiveIndex] = useState<number>(initial.stationIdx);
   const [selectedStudy, setSelectedStudy] = useState<ProjectStudy | null>(initial.study);
-  const [isTerminalOpen, setIsTerminalOpen] = useState(false);
-  const [showFps, setShowFps] = useState(false);
-  const [fpsValue, setFpsValue] = useState(60);
-  const [highWireframe, setHighWireframe] = useState(false);
-  const [stationPulseKey, setStationPulseKey] = useState(0);
-  const isDesktop = useIsDesktop();
+  const reducedMotion = useReducedMotion();
+
   const didInitHashScrollRef = useRef(false);
-  const suppressScrollUntilRef = useRef<number>(0);
+  const suppressScrollUntilRef = useRef(0);
+  const activeIndexRef = useRef(activeIndex);
+  const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
-  // Lightweight FPS sampler only active when toggled on
   useEffect(() => {
-    if (!showFps) return;
-    let frames = 0;
-    let lastSample = performance.now();
-    let rafId = 0;
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
-    const tick = (now: number) => {
-      frames += 1;
-      if (now - lastSample >= 500) {
-        setFpsValue(Math.round((frames * 1000) / (now - lastSample)));
-        frames = 0;
-        lastSample = now;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
+  const scrollToSection = useCallback(
+    (idx: number, instant = false) => {
+      const target = sectionRefs.current[idx] ?? document.getElementById(STATIONS[idx].id);
+      if (!target) return;
+      suppressScrollUntilRef.current = performance.now() + 700;
+      target.scrollIntoView({ behavior: instant || reducedMotion ? 'auto' : 'smooth' });
+    },
+    [reducedMotion]
+  );
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [showFps]);
-
-  // Global '/' shortcut to open/close CLI terminal cleanly
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/') return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      e.preventDefault();
-      setIsTerminalOpen((open) => !open);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  // Redirect legacy #lab URLs to #works and honor initial hash scroll on mobile
+  // Redirect legacy #lab deep links and jump to initial hash target on load
   useEffect(() => {
     if (didInitHashScrollRef.current) return;
     didInitHashScrollRef.current = true;
@@ -104,16 +65,12 @@ export function App() {
       window.history.replaceState({ station: 'works' }, '', url.toString());
     }
 
-    if (!isDesktop && initial.stationIdx > 0) {
-      suppressScrollUntilRef.current = performance.now() + 800;
-      const target = document.getElementById(STATIONS[initial.stationIdx].id);
-      if (target) {
-        requestAnimationFrame(() => target.scrollIntoView({ behavior: 'auto' }));
-      }
+    if (initial.stationIdx > 0) {
+      requestAnimationFrame(() => scrollToSection(initial.stationIdx, true));
     }
-  }, [isDesktop, initial.stationIdx]);
+  }, [initial.stationIdx, scrollToSection]);
 
-  // Sync browser Back / Forward (popstate) and hashchange
+  // Sync browser Back / Forward and hash changes
   useEffect(() => {
     const syncFromUrl = () => {
       if (window.location.hash === '#lab') {
@@ -124,11 +81,8 @@ export function App() {
       const next = getInitialLocationState();
       setSelectedStudy(next.study);
       setActiveIndex(next.stationIdx);
-
-      if (!isDesktop && !next.study) {
-        suppressScrollUntilRef.current = performance.now() + 800;
-        const target = document.getElementById(STATIONS[next.stationIdx].id);
-        target?.scrollIntoView({ behavior: 'smooth' });
+      if (!next.study) {
+        scrollToSection(next.stationIdx);
       }
     };
 
@@ -138,42 +92,59 @@ export function App() {
       window.removeEventListener('popstate', syncFromUrl);
       window.removeEventListener('hashchange', syncFromUrl);
     };
-  }, [isDesktop]);
+  }, [scrollToSection]);
+
+  // Track visible section while scrolling cleanly across any viewport size
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!didInitHashScrollRef.current || performance.now() < suppressScrollUntilRef.current) {
+          return;
+        }
+        let bestIdx = -1;
+        let bestHeight = 0;
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRect.height > bestHeight) {
+            const idxAttr = entry.target.getAttribute('data-station-index');
+            if (idxAttr !== null) {
+              bestHeight = entry.intersectionRect.height;
+              bestIdx = Number(idxAttr);
+            }
+          }
+        });
+        if (bestIdx >= 0 && bestIdx !== activeIndexRef.current) {
+          setActiveIndex(bestIdx);
+          const url = new URL(window.location.href);
+          url.hash = `#${STATIONS[bestIdx].id}`;
+          if (window.location.hash !== url.hash) {
+            window.history.replaceState({ station: STATIONS[bestIdx].id }, '', url.toString());
+          }
+        }
+      },
+      { rootMargin: '-38% 0px -38% 0px', threshold: 0 }
+    );
+
+    sectionRefs.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, []);
 
   const handleNavigateStation = useCallback(
-    (nextIndex: number, source: 'scroll' | 'nav' = 'nav') => {
-      if (source === 'scroll' && performance.now() < suppressScrollUntilRef.current) {
-        return;
-      }
-
+    (nextIndex: number) => {
       const clamped = Math.max(0, Math.min(STATIONS.length - 1, nextIndex));
       const targetStation = STATIONS[clamped];
 
-      if (source === 'nav') {
-        suppressScrollUntilRef.current = performance.now() + 800;
-      }
-
       setActiveIndex(clamped);
-      setStationPulseKey((k) => k + 1);
-
       const url = new URL(window.location.href);
       url.hash = `#${targetStation.id}`;
-
-      if (source === 'nav') {
-        if (window.location.hash !== `#${targetStation.id}`) {
-          window.history.pushState({ station: targetStation.id }, '', url.toString());
-        }
-        if (!isDesktop) {
-          document.getElementById(targetStation.id)?.scrollIntoView({ behavior: 'smooth' });
-        }
-      } else {
-        // Update hash silently during scroll tracking without spamming history
-        if (window.location.hash !== `#${targetStation.id}`) {
-          window.history.replaceState({ station: targetStation.id }, '', url.toString());
-        }
+      if (window.location.hash !== url.hash) {
+        window.history.pushState({ station: targetStation.id }, '', url.toString());
       }
+      scrollToSection(clamped);
     },
-    [isDesktop]
+    [scrollToSection]
   );
 
   const handleOpenStudy = useCallback((study: ProjectStudy) => {
@@ -194,75 +165,56 @@ export function App() {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-[#07080b] text-[#f4f5f7]">
-      <SvgFilters stationPulseKey={stationPulseKey} />
-      <EntryCurtain />
-      <DepthBackgroundCanvas activeIndex={activeIndex} />
-      <div className="film-grain" aria-hidden="true" />
-      <SpringCursor />
+    <div className="min-h-screen bg-[#0f1217] text-[#eef1f6]">
+      <TopChrome activeIndex={activeIndex} onNavigate={handleNavigateStation} />
 
-      <TopChrome
-        activeIndex={activeIndex}
-        onNavigate={(idx) => handleNavigateStation(idx, 'nav')}
-        onToggleTerminal={() => setIsTerminalOpen((o) => !o)}
-      />
+      <main className="mx-auto max-w-5xl px-4 sm:px-6">
+        <section
+          id="hero"
+          ref={(el) => {
+            sectionRefs.current[0] = el;
+          }}
+          data-station-index={0}
+          className="scroll-mt-20 py-14 sm:py-20"
+        >
+          <HeroSection onNavigateStation={handleNavigateStation} />
+        </section>
 
-      <EdgeRailLeft
-        showFps={showFps}
-        onToggleFps={() => setShowFps((f) => !f)}
-        fpsValue={fpsValue}
-      />
+        <section
+          id="works"
+          ref={(el) => {
+            sectionRefs.current[1] = el;
+          }}
+          data-station-index={1}
+          className="scroll-mt-20 border-t border-white/8 py-14 sm:py-20"
+        >
+          <WorksSection isActive={activeIndex === 1} onSelectStudy={handleOpenStudy} />
+        </section>
 
-      <DepthRail
-        activeIndex={activeIndex}
-        onNavigate={(idx) => handleNavigateStation(idx, 'nav')}
-      />
+        <section
+          id="about"
+          ref={(el) => {
+            sectionRefs.current[2] = el;
+          }}
+          data-station-index={2}
+          className="scroll-mt-20 border-t border-white/8 py-14 sm:py-20"
+        >
+          <AboutSection />
+        </section>
 
-      <DepthViewport
-        activeIndex={activeIndex}
-        isModalOpen={Boolean(selectedStudy) || isTerminalOpen}
-        onChangeStation={handleNavigateStation}
-        renderStation={(idx, isActive) => {
-          if (idx === 0) {
-            return (
-              <HeroSection
-                isActive={isActive}
-                highWireframe={highWireframe}
-                onNavigateStation={(nextIdx) => handleNavigateStation(nextIdx, 'nav')}
-              />
-            );
-          }
-          if (idx === 1) {
-            return <WorksSection isActive={isActive} onSelectStudy={handleOpenStudy} />;
-          }
-          if (idx === 2) {
-            return <AboutSection />;
-          }
-          return (
-            <ContactSection
-              isActive={isActive}
-              onOpenTerminal={() => setIsTerminalOpen(true)}
-            />
-          );
-        }}
-      />
-
-      <FloatingDock
-        activeIndex={activeIndex}
-        onNavigate={(idx) => handleNavigateStation(idx, 'nav')}
-      />
+        <section
+          id="contact"
+          ref={(el) => {
+            sectionRefs.current[3] = el;
+          }}
+          data-station-index={3}
+          className="scroll-mt-20 border-t border-white/8 py-14 sm:pb-16"
+        >
+          <ContactSection />
+        </section>
+      </main>
 
       <CaseStudyDrawer study={selectedStudy} onClose={handleCloseStudy} />
-
-      <TerminalOverlay
-        isOpen={isTerminalOpen}
-        onClose={() => setIsTerminalOpen(false)}
-        onNavigateStation={(idx) => handleNavigateStation(idx, 'nav')}
-        onOpenStudy={handleOpenStudy}
-        onToggleFps={() => setShowFps((f) => !f)}
-        onToggleWireframe={() => setHighWireframe((w) => !w)}
-        activeIndex={activeIndex}
-      />
     </div>
   );
 }

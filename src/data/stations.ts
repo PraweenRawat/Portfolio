@@ -4,12 +4,11 @@ export interface StationMeta {
   id: StationId;
   index: string;
   label: string;
-  shortLabel: string;
 }
 
 export const STATIONS: StationMeta[] = [
-  { id: 'hero', index: '00', label: 'Overview', shortLabel: 'Home' },
-  { id: 'works', index: '01', label: 'Studies', shortLabel: 'Studies' },
-  { id: 'about', index: '02', label: 'About', shortLabel: 'About' },
-  { id: 'contact', index: '03', label: 'Contact', shortLabel: 'Contact' },
+  { id: 'hero', index: '00', label: 'Overview' },
+  { id: 'works', index: '01', label: 'Projects' },
+  { id: 'about', index: '02', label: 'About' },
+  { id: 'contact', index: '03', label: 'Contact' },
 ];
